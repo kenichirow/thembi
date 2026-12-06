@@ -68,24 +68,48 @@ def checkBranchFrameCondition
 def getActor (state : State) : Option String :=
   state.getObjValAs? String "_actor" |>.toOption
 
+-- フレーム条件に違反した変数名を収集する。
+private def failedFrameVars
+    (spec : Spec) (state nextState : State)
+    (branchExpr : Expr) (actor : Option String) : Array String :=
+  let mentionedVars := collectPrimedVars branchExpr
+  spec.variables.foldl (fun acc v =>
+    let otherOwns := match actor with
+      | none   => false
+      | some a => spec.actorVars.any fun (name, vars) => name != a && vars.contains v
+    let mustNotChange := otherOwns || !mentionedVars.contains v
+    if !mustNotChange then acc
+    else
+      match state.getObjVal? v, nextState.getObjVal? v with
+      | .ok x, .ok y => if x == y then acc else acc.push v
+      | _, _         => acc
+  ) #[]
+
 -- 各ブランチを述語とそのブランチ固有のフレーム条件で個別に検査する。
--- いずれかのブランチが述語 ∧ フレーム条件を満たせば合法。
--- いずれも満たさなければ stuttering step（全宣言変数不変）かを確認する。
-def checkStep (spec : Spec) (state : State) (nextState : State) : Bool :=
+-- マッチしたブランチ名と試行結果の診断情報を返す。
+-- None = 合法ステップなし（violation）、Some name = マッチしたブランチ名
+def checkStep (spec : Spec) (state : State) (nextState : State)
+    : Option String × Array BranchAttempt :=
   let actor := getActor nextState
   let branches := match actor with
     | none   => spec.actorBranches
     | some a => spec.actorBranches.filter fun b => b.actor.isNone || b.actor == some a
   let env : Env := { current := state, next := some nextState }
-  if branches.any fun b =>
-    evalBool env b.expr && checkBranchFrameCondition spec state nextState b.expr actor
-  then
-    true
-  else
-    spec.variables.all fun v =>
+  let attempts := branches.map fun b =>
+    let predOk  := evalBool env b.expr
+    let failed  := if predOk then failedFrameVars spec state nextState b.expr actor else #[]
+    let frameOk := predOk && failed.isEmpty
+    { name := b.name, predicateHeld := predOk, frameOk, failedVars := failed }
+  match attempts.find? (fun a => a.frameOk) with
+  | some matched => (some matched.name, attempts)
+  | none         =>
+    -- スタッタリングかを確認（診断情報なし）
+    let isStutter := spec.variables.all fun v =>
       match state.getObjVal? v, nextState.getObjVal? v with
       | .ok a, .ok b => a == b
       | _, _         => false
+    if isStutter then (some "_stutter", #[])
+    else (none, attempts)
 
 -- 各 Invariant を検査する。違反があれば最初のものを返す。
 def checkInvariants (spec : Spec) (state : State) (step : Nat) : Option Violation :=
@@ -122,20 +146,30 @@ def validate (spec : Spec) (trace : Trace) : Result :=
       if !checkInit spec s0 then
         .violation { kind := .init, step := 0, state := s0, nextState := none }
       else
+        -- coverage カウンタ: ブランチ名 → 実行回数
+        let initCov : Array (String × Nat) :=
+          spec.actorBranches.map fun b => (b.name, 0)
         Id.run do
+          let mut coverage := initCov
           for h : i in [:trace.size] do
             let state := trace[i]
             if let some v := checkInvariants spec state i then
               return .violation v
             if h2 : i + 1 < trace.size then
               let nextState := trace[i + 1]'h2
-              if !checkStep spec state nextState then
+              match checkStep spec state nextState with
+              | (none, attempts) =>
                 return .violation {
-                  kind      := .next
+                  kind      := .next attempts
                   step      := i
                   state     := state
                   nextState := some nextState
                 }
-          return .ok trace.size
+              | (some branchName, _) =>
+                -- coverage を更新（_stutter はカウントしない）
+                if branchName != "_stutter" then
+                  coverage := coverage.map fun (n, c) =>
+                    if n == branchName then (n, c + 1) else (n, c)
+          return .ok trace.size coverage
 
 end Thembi.Checker

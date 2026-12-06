@@ -8,12 +8,28 @@ open Lean (Json)
 private def jstr (s : String) : Json := Json.str s
 private def jnum (n : Nat)    : Json := Json.num n
 
+private def attemptToJson (a : BranchAttempt) : Json :=
+  let base : List (String × Json) :=
+    [ ("name",           jstr a.name)
+    , ("predicate_held", Json.bool a.predicateHeld)
+    , ("frame_ok",       Json.bool a.frameOk)
+    ]
+  let withVars :=
+    if a.failedVars.isEmpty then base
+    else base ++ [("failed_frame_vars", Json.arr (a.failedVars.map Json.str))]
+  Json.mkObj withVars
+
 def resultToJson (r : Result) : Json :=
   match r with
-  | .ok steps =>
+  | .ok steps coverage =>
+    let covJson := Json.mkObj (coverage.toList.map fun (n, c) => (n, jnum c))
+    let uncovered := Json.arr (coverage.filterMap fun (n, c) =>
+      if c == 0 then some (Json.str n) else none)
     Json.mkObj [
-      ("status", jstr "ok"),
-      ("steps",  jnum steps)
+      ("status",             jstr "ok"),
+      ("steps",              jnum steps),
+      ("coverage",           covJson),
+      ("uncovered_branches", uncovered)
     ]
   | .violation v =>
     let base : List (String × Json) :=
@@ -27,14 +43,16 @@ def resultToJson (r : Result) : Json :=
          ("kind",    jstr "init")]
         ++ base ++
         [("message", jstr "init condition not satisfied")]
-      | .next =>
+      | .next attempts =>
         let withNext := match v.nextState with
           | some ns => base ++ [("next_state", ns)]
           | none    => base
-        [("status",  jstr "violation"),
-         ("kind",    jstr "next")]
+        let attJson := Json.arr (attempts.map attemptToJson)
+        [("status",              jstr "violation"),
+         ("kind",                jstr "next")]
         ++ withNext ++
-        [("message", jstr "no matching next-state transition")]
+        [("message",             jstr "no matching next-state transition"),
+         ("attempted_branches",  attJson)]
       | .invariant_ name description =>
         [("status",                 jstr "violation"),
          ("kind",                   jstr "invariant")]
