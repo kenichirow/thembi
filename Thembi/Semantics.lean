@@ -74,29 +74,106 @@ structure ValidBehavior (spec : Spec) (trace : Trace) : Prop where
 theorem validate_ok_nonempty (spec : Spec) (trace : Trace) (cov : Array (String × Nat))
     (h : Checker.validate spec trace = .ok trace.size cov) :
     0 < trace.size := by
-  sorry
+  cases Nat.eq_zero_or_pos trace.size with
+  | inl h0 =>
+    have hempty : trace.isEmpty = true := by simp [Array.isEmpty, h0]
+    simp [Checker.validate, hempty] at h
+  | inr hpos => exact hpos
 
--- 補題: checkStep が Some name を返す ⟹ ValidStep
--- checkStep は (Option String × Array BranchAttempt) を返す。
--- Some name は合法ステップが存在することを意味する。
-theorem checkStep_sound (spec : Spec) (s t : State) (name : String) (diag : Array BranchAttempt)
-    (h : Checker.checkStep spec s t = (some name, diag)) :
-    ValidStep spec s t := by
-  sorry
+-- once some, always some: invFn で some が生成されると tl も some を返す
+theorem invFn_some_propagates (state : State) (step : Nat)
+    (invs : List Invariant) (x : Except String Violation) :
+    invs.foldl (Checker.invFn state step) (some x) = some x := by
+  induction invs with
+  | nil      => rfl
+  | cons _ _ ih => simp [List.foldl, Checker.invFn]; exact ih
+
+-- foldl none = none ⟹ 各要素で evalBool = some true
+theorem invFoldl_none_implies_all
+    (state : State) (step : Nat) (invs : List Invariant)
+    (h : invs.foldl (Checker.invFn state step) none = none)
+    (inv : Invariant) (hmem : inv ∈ invs) :
+    evalBool { current := state } inv.expr = some true := by
+  induction invs with
+  | nil  => simp at hmem
+  | cons hd tl ih =>
+    simp only [List.foldl] at h
+    have hstep : Checker.invFn state step none hd = none := by
+      cases hv : (Checker.invFn state step none hd) with
+      | none => rfl
+      | some x =>
+        rw [hv] at h
+        simp [invFn_some_propagates] at h
+    rw [hstep] at h
+    cases hmem with
+    | head =>
+      simp only [Checker.invFn] at hstep
+      split at hstep
+      · next heq => exact heq
+      · simp at hstep
+      · simp at hstep
+    | tail _ htail => exact ih h htail
 
 -- 補題: checkInvariants が none を返す ⟹ AllInvariantsHold
 theorem checkInvariants_sound (spec : Spec) (state : State) (step : Nat)
     (h : Checker.checkInvariants spec state step = none) :
     AllInvariantsHold spec state := by
+  unfold AllInvariantsHold Checker.checkInvariants at *
+  rw [← Array.foldl_toList] at h
+  intro inv hmem
+  exact invFoldl_none_implies_all state step _ h inv hmem
+
+-- checkStep が some name を返すならば ValidStep が成立する
+-- 証明方針:
+--   _stutter: spec 変数全不変 → IsStutter の左辺
+--   branch: find? で見つかった b について evalBool=some true + failedVars.isEmpty=true → ValidStep の右辺
+--   BranchFrameOk には validateVariables 通過済みを前提とした failedFrameVars #[] の解析が必要
+theorem checkStep_sound (spec : Spec) (s t : State) (name : String)
+    (diag : Array BranchAttempt)
+    (h : Checker.checkStep spec s t = (some name, diag)) :
+    ValidStep spec s t := by
+  sorry
+
+-- validate が ok を返すならば init チェックは通過している
+-- 証明方針: validate の if/match の case-analysis
+--   isEmpty false (validate_ok_nonempty)
+--   varCheck = none (some なら .inputError ≠ .ok)
+--   checkInit = some true (none → .inputError, some false → .violation)
+theorem validate_init_ok (spec : Spec) (trace : Trace) (cov : Array (String × Nat))
+    (h : Checker.validate spec trace = .ok trace.size cov) :
+    Checker.checkInit spec (trace[0]!) = some true := by
+  sorry
+
+-- validate が ok を返すならば全ステップで checkInvariants は none を返している
+-- 証明方針: Id.run do ループの帰納法
+--   some を返すアームは early return して .violation/.inputError を返すため .ok と矛盾
+theorem validate_invs_ok (spec : Spec) (trace : Trace) (cov : Array (String × Nat))
+    (h : Checker.validate spec trace = .ok trace.size cov)
+    (i : Nat) (hi : i < trace.size) :
+    Checker.checkInvariants spec (trace[i]!) i = none := by
+  sorry
+
+-- validate が ok を返すならば各遷移で checkStep は some を返している
+-- 証明方針: Id.run do ループが early return しない証明
+--   checkStep が none なら .violation ≠ .ok
+theorem validate_steps_ok (spec : Spec) (trace : Trace) (cov : Array (String × Nat))
+    (h : Checker.validate spec trace = .ok trace.size cov)
+    (i : Nat) (hi : i + 1 < trace.size) :
+    ∃ name diag, Checker.checkStep spec (trace[i]!) (trace[i + 1]!) = (some name, diag) := by
   sorry
 
 -- メインの健全性定理: validate が ok を返す ⟹ ValidBehavior
 -- これが Thembi の「Verified Checker」設計原則の中核。
 theorem checker_sound (spec : Spec) (trace : Trace) (cov : Array (String × Nat))
     (h : Checker.validate spec trace = .ok trace.size cov) :
-    ValidBehavior spec trace := by
-  constructor
-  · exact validate_ok_nonempty spec trace cov h
-  all_goals sorry
+    ValidBehavior spec trace := {
+  nonempty    := validate_ok_nonempty spec trace cov h
+  init_holds  := validate_init_ok spec trace cov h
+  invs_hold   := fun i hi =>
+    checkInvariants_sound spec _ i (validate_invs_ok spec trace cov h i hi)
+  steps_valid := fun i hi => by
+    obtain ⟨name, diag, hstep⟩ := validate_steps_ok spec trace cov h i hi
+    exact checkStep_sound spec (trace[i]!) (trace[i + 1]!) name diag hstep
+}
 
 end Thembi.Semantics
