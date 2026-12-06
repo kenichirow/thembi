@@ -17,8 +17,8 @@
   "next": {
     "or": [
       {
+        "name": "billing_start",
         "actor": "billing",
-        "description": "billing が請求を開始する",
         "and": [
           {"eq": ["$billing.phase", "pending"]},
           {"eq": ["$billing.phase'", "processing"]},
@@ -26,8 +26,8 @@
         ]
       },
       {
+        "name": "billing_complete",
         "actor": "billing",
-        "description": "billing が請求を完了する",
         "and": [
           {"eq": ["$billing.phase", "processing"]},
           {"eq": ["$billing.phase'", "done"]},
@@ -35,8 +35,8 @@
         ]
       },
       {
+        "name": "mor_accept",
         "actor": "mor",
-        "description": "MOR が決済を受け付ける",
         "and": [
           {"eq": ["$mor.status", "idle"]},
           {"eq": ["$mor.status'", "accepted"]}
