@@ -32,7 +32,7 @@ partial def parseExpr (j : Json) : Except String Expr :=
     | pairs =>
       -- description キーを持つ and/or の場合を考慮して
       -- description を除いた残りを取り出す
-      let meaningful := pairs.filter (fun (k, _) => k != "description" && k != "actor")
+      let meaningful := pairs.filter (fun (k, _) => k != "description" && k != "actor" && k != "name")
       match meaningful with
       | [(key, args)] => parseOp key args
       | _ => .error s!"expression object must have exactly one operator key, got: {pairs.map (·.1)}"
@@ -95,19 +95,21 @@ def parseInvariant (j : Json) : Except String Invariant := do
   let expr ← parseExpr exprJson
   return { name, description, expr }
 
--- nextJson が {"or": [...]} なら各ブランチの actor タグを抽出して返す
--- そうでなければ単一のアクタータグなしブランチを返す
-private def extractActorBranches (nextJson : Json) : Array (Option String × Json) :=
+-- nextJson が {"or": [...]} なら各ブランチの name/actor タグを抽出して返す
+-- そうでなければ単一のタグなしブランチを返す
+private def extractActorBranches (nextJson : Json) : Array (Option String × Option String × Json) :=
   match nextJson with
   | Json.obj kvs =>
-    let pairs := kvs.toList.filter (fun (k, _) => k != "description" && k != "actor")
+    let pairs := kvs.toList.filter (fun (k, _) => k != "description" && k != "actor" && k != "name")
     match pairs with
     | [("or", Json.arr branches)] =>
-      branches.map fun branch =>
+      branches.mapIdx fun i branch =>
+        let name  := branch.getObjValAs? String "name"  |>.toOption
         let actor := branch.getObjValAs? String "actor" |>.toOption
-        (actor, branch)
-    | _ => #[(none, nextJson)]
-  | _ => #[(none, nextJson)]
+        let autoName := name.getD s!"branch_{i}"
+        (some autoName, actor, branch)
+    | _ => #[(some "branch_0", none, nextJson)]
+  | _ => #[(some "branch_0", none, nextJson)]
 
 def parseSpec (s : String) : Except String Spec := do
   let j ← Lean.Json.parse s
@@ -147,11 +149,11 @@ def parseSpec (s : String) : Except String Spec := do
           return (actorName, vars)
         | _ => .error s!"actor \"{actorName}\" の変数リストは配列である必要があります"
     | .ok _ => .error "\"actors\" はオブジェクトである必要があります"
-  -- nextJson から actor-tagged ブランチを抽出してパース
+  -- nextJson から name/actor-tagged ブランチを抽出してパース
   let branchPairs := extractActorBranches nextJson
-  let actorBranches ← branchPairs.mapM fun (actor, branchJson) => do
+  let actorBranches ← branchPairs.mapM fun (name, actor, branchJson) => do
     let expr ← parseExpr branchJson
-    return ({ actor, expr } : ActorBranch)
+    return ({ name := name.getD "branch_0", actor, expr } : ActorBranch)
   return { description, variables, actorVars, init, next, actorBranches, invariants }
 
 -- JSONL を State の配列にパースする。空行はスキップ。

@@ -11,14 +11,14 @@
   "next": {
     "or": [
       {
-        "description": "branch-a: flag=false のとき x をインクリメント",
+        "name": "branch_a",
         "and": [
           {"eq": ["$flag", false]},
           {"eq": ["$x'", {"add": ["$x", 1]}]}
         ]
       },
       {
-        "description": "branch-b: flag=true のとき y をインクリメント",
+        "name": "branch_b",
         "and": [
           {"eq": ["$flag", true]},
           {"eq": ["$y'", {"add": ["$y", 1]}]}

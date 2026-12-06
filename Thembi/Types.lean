@@ -42,6 +42,7 @@ structure Invariant where
 
 -- next の各 or-ブランチをアクター情報付きで保持する
 structure ActorBranch where
+  name  : String         -- ブランチ識別子。省略時は "branch_N" が自動付与される
   actor : Option String  -- Some "billing" | None（グローバルブランチ）
   expr  : Expr
   deriving Inhabited
