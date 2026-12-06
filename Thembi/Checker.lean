@@ -90,15 +90,27 @@ private def failedFrameVars
       | _, _         => acc
   ) #[]
 
+def getEvent (state : State) : Option String :=
+  state.getObjValAs? String "_event" |>.toOption
+
 -- 各ブランチを述語とそのブランチ固有のフレーム条件で個別に検査する。
 -- マッチしたブランチ名と試行結果の診断情報を返す。
 -- None = 合法ステップなし（violation）、Some name = マッチしたブランチ名
+-- _event が存在するときはそのブランチを先頭に並べて優先的に試す。
 def checkStep (spec : Spec) (state : State) (nextState : State)
     : Option String × Array BranchAttempt :=
   let actor := getActor nextState
-  let branches := match actor with
+  let event := getEvent nextState
+  let candidates := match actor with
     | none   => spec.actorBranches
     | some a => spec.actorBranches.filter fun b => b.actor.isNone || b.actor == some a
+  -- _event が指定されている場合は対応するブランチを先頭に移動
+  let branches : Array ActorBranch := match event with
+    | none   => candidates
+    | some e =>
+      let hinted := candidates.filter fun b => b.name == e
+      let rest   := candidates.filter fun b => b.name != e
+      hinted ++ rest
   let env : Env := { current := state, next := some nextState }
   let attempts := branches.map fun b =>
     -- evalBool が none（評価エラー）の場合は述語不成立として扱う
