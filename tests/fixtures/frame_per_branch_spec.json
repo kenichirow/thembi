@@ -1,0 +1,30 @@
+{
+  "description": "per-branch フレーム条件テスト用: Branch A は x のみ、Branch B は y のみ変化する",
+  "variables": ["x", "y", "flag"],
+  "init": {
+    "and": [
+      {"eq": ["$x", 0]},
+      {"eq": ["$y", 0]},
+      {"eq": ["$flag", false]}
+    ]
+  },
+  "next": {
+    "or": [
+      {
+        "description": "branch-a: flag=false のとき x をインクリメント",
+        "and": [
+          {"eq": ["$flag", false]},
+          {"eq": ["$x'", {"add": ["$x", 1]}]}
+        ]
+      },
+      {
+        "description": "branch-b: flag=true のとき y をインクリメント",
+        "and": [
+          {"eq": ["$flag", true]},
+          {"eq": ["$y'", {"add": ["$y", 1]}]}
+        ]
+      }
+    ]
+  },
+  "invariants": []
+}

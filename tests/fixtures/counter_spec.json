@@ -1,0 +1,45 @@
+{
+  "description": "シンプルなカウンターの仕様",
+  "variables": ["x", "flag", "phase"],
+  "init": {
+    "and": [
+      {"eq": ["$x", 0]},
+      {"eq": ["$flag", false]},
+      {"eq": ["$phase", "ready"]}
+    ]
+  },
+  "next": {
+    "or": [
+      {
+        "description": "increment",
+        "and": [
+          {"eq":  ["$flag", false]},
+          {"eq":  ["$x'", {"add": ["$x", 1]}]},
+          {"eq":  ["$flag'", true]},
+          {"eq":  ["$phase'", "running"]}
+        ]
+      },
+      {
+        "description": "reset",
+        "and": [
+          {"eq":  ["$flag", true]},
+          {"eq":  ["$flag'", false]},
+          {"eq":  ["$x'", "$x"]},
+          {"eq":  ["$phase'", "ready"]}
+        ]
+      }
+    ]
+  },
+  "invariants": [
+    {
+      "name": "x_bounded",
+      "description": "カウンターは10を超えてはならない",
+      "expr": {"leq": ["$x", 10]}
+    },
+    {
+      "name": "valid_phase",
+      "description": "phase は常に ready か running のいずれか",
+      "expr": {"in": ["$phase", ["ready", "running"]]}
+    }
+  ]
+}

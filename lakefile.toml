@@ -1,0 +1,25 @@
+name = "thembi"
+version = "0.1.0"
+defaultTargets = ["thembi"]
+
+[[require]]
+name = "batteries"
+scope = "leanprover-community"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "Thembi"
+
+[[lean_exe]]
+name = "thembi"
+root = "Main"
+
+[[lean_exe]]
+name = "checkertest"
+root = "Tests.CheckerTest"
+srcDir = "."
+
+[[lean_exe]]
+name = "debug"
+root = "Tests.Debug"
+srcDir = "."

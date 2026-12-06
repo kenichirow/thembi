@@ -1,0 +1,4 @@
+{"order_id": "ord-001", "amount_jpy": 1000, "billing.phase": "pending", "billing.retry_count": 0, "mor.status": "idle"}
+{"order_id": "ord-001", "amount_jpy": 1000, "billing.phase": "processing", "billing.retry_count": 0, "mor.status": "idle", "_actor": "billing"}
+{"order_id": "ord-001", "amount_jpy": 1000, "billing.phase": "processing", "billing.retry_count": 0, "mor.status": "accepted", "_actor": "mor"}
+{"order_id": "ord-001", "amount_jpy": 1000, "billing.phase": "done", "billing.retry_count": 0, "mor.status": "accepted", "_actor": "billing"}

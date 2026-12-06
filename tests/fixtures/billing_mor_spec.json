@@ -1,0 +1,59 @@
+{
+  "description": "billing + MOR の2アクター仕様",
+  "variables": ["order_id", "amount_jpy", "billing.phase", "billing.retry_count", "mor.status"],
+  "actors": {
+    "billing": ["billing.phase", "billing.retry_count"],
+    "mor": ["mor.status"]
+  },
+  "init": {
+    "and": [
+      {"eq": ["$order_id", "ord-001"]},
+      {"eq": ["$amount_jpy", 1000]},
+      {"eq": ["$billing.phase", "pending"]},
+      {"eq": ["$billing.retry_count", 0]},
+      {"eq": ["$mor.status", "idle"]}
+    ]
+  },
+  "next": {
+    "or": [
+      {
+        "actor": "billing",
+        "description": "billing が請求を開始する",
+        "and": [
+          {"eq": ["$billing.phase", "pending"]},
+          {"eq": ["$billing.phase'", "processing"]},
+          {"eq": ["$billing.retry_count'", "$billing.retry_count"]}
+        ]
+      },
+      {
+        "actor": "billing",
+        "description": "billing が請求を完了する",
+        "and": [
+          {"eq": ["$billing.phase", "processing"]},
+          {"eq": ["$billing.phase'", "done"]},
+          {"eq": ["$billing.retry_count'", "$billing.retry_count"]}
+        ]
+      },
+      {
+        "actor": "mor",
+        "description": "MOR が決済を受け付ける",
+        "and": [
+          {"eq": ["$mor.status", "idle"]},
+          {"eq": ["$mor.status'", "accepted"]}
+        ]
+      }
+    ]
+  },
+  "invariants": [
+    {
+      "name": "valid_billing_phase",
+      "description": "billing.phase は常に pending, processing, done のいずれか",
+      "expr": {"in": ["$billing.phase", ["pending", "processing", "done"]]}
+    },
+    {
+      "name": "valid_mor_status",
+      "description": "mor.status は常に idle か accepted のいずれか",
+      "expr": {"in": ["$mor.status", ["idle", "accepted"]]}
+    }
+  ]
+}
