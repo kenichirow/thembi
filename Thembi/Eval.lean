@@ -142,10 +142,11 @@ partial def evalExpr (env : Env) (expr : Expr) : Option Json :=
       | Json.arr elems => return Json.bool (elems.contains va)
       | _              => none
 
--- 式がブール値 true に評価されるかを判定する。
-def evalBool (env : Env) (expr : Expr) : Bool :=
+-- 式をブール値として評価する。
+-- none は評価エラー（型不一致・未定義変数）を意味し、false とは区別する。
+def evalBool (env : Env) (expr : Expr) : Option Bool :=
   match evalExpr env expr with
-  | some (Json.bool true) => true
-  | _                     => false
+  | some (Json.bool b) => some b
+  | _                  => none
 
 end Thembi.Eval
