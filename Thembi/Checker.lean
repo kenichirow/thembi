@@ -22,8 +22,7 @@ def checkInit (spec : Spec) (state : State) : Option Bool :=
   evalBool { current := state } spec.init
 
 -- Next に登場するプライム変数の基底名（"x'" → "x"）を収集する。
--- partial にしてターミネーション証明を回避する（MVP では十分）。
-partial def collectPrimedVars : Expr → List String
+def collectPrimedVars : Expr → List String
   | .var name   =>
     if name.endsWith "'" then
       [name.toRawSubstring.dropRight 1 |>.toString]
@@ -38,10 +37,16 @@ partial def collectPrimedVars : Expr → List String
   | .add a b    => collectPrimedVars a ++ collectPrimedVars b
   | .sub a b    => collectPrimedVars a ++ collectPrimedVars b
   | .mul a b    => collectPrimedVars a ++ collectPrimedVars b
-  | .and es     => es.toList.flatMap collectPrimedVars
-  | .or es      => es.toList.flatMap collectPrimedVars
+  | .and es     => es.attach.toList.flatMap fun ⟨e, _h⟩ => collectPrimedVars e
+  | .or es      => es.attach.toList.flatMap fun ⟨e, _h⟩ => collectPrimedVars e
   | .not e      => collectPrimedVars e
   | .in_ a b    => collectPrimedVars a ++ collectPrimedVars b
+termination_by e => sizeOf e
+decreasing_by
+  all_goals simp_wf
+  all_goals (first
+    | omega
+    | (have := Array.sizeOf_lt_of_mem ‹_ ∈ _›; omega))
 
 -- ブランチ単位のフレーム条件チェック。
 -- そのブランチが言及したプライム変数だけ変化を許す。
