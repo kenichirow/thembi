@@ -1,0 +1,2 @@
+{"x": 0, "flag": false, "phase": "ready"}
+{"_event": "increment", "x": 5, "flag": true, "phase": "running"}
