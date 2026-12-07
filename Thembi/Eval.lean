@@ -19,22 +19,40 @@ private def getVar (env : Env) (name : String) : Option Json :=
   else
     env.current.getObjVal? name |>.toOption
 
--- JsonNumber を Float に変換（算術比較用）
-private def jsonNumToFloat (n : JsonNumber) : Float :=
-  let m := n.mantissa.toFloat
-  let e := n.exponent
-  m / (10.0 ^ e.toFloat)
+-- JsonNumber の大小比較（整数演算のみ、Float 不使用）
+-- 値: mantissa × 10^(-exponent)
+-- a < b ⟺ a.mantissa × 10^b.exponent < b.mantissa × 10^a.exponent
+private def jsonNumCompare (na nb : JsonNumber) : Ordering :=
+  let lhs := na.mantissa * (10 : Int) ^ nb.exponent
+  let rhs := nb.mantissa * (10 : Int) ^ na.exponent
+  compare lhs rhs
+
+private def jsonNumAdd (na nb : JsonNumber) : JsonNumber :=
+  if na.exponent == nb.exponent then
+    { mantissa := na.mantissa + nb.mantissa, exponent := na.exponent }
+  else
+    let maxExp := max na.exponent nb.exponent
+    let lhs := na.mantissa * (10 : Int) ^ (maxExp - na.exponent)
+    let rhs := nb.mantissa * (10 : Int) ^ (maxExp - nb.exponent)
+    { mantissa := lhs + rhs, exponent := maxExp }
+
+private def jsonNumSub (na nb : JsonNumber) : JsonNumber :=
+  if na.exponent == nb.exponent then
+    { mantissa := na.mantissa - nb.mantissa, exponent := na.exponent }
+  else
+    let maxExp := max na.exponent nb.exponent
+    let lhs := na.mantissa * (10 : Int) ^ (maxExp - na.exponent)
+    let rhs := nb.mantissa * (10 : Int) ^ (maxExp - nb.exponent)
+    { mantissa := lhs - rhs, exponent := maxExp }
+
+private def jsonNumMul (na nb : JsonNumber) : JsonNumber :=
+  { mantissa := na.mantissa * nb.mantissa, exponent := na.exponent + nb.exponent }
 
 -- Json の数値比較
 private def compareNums (a b : Json) : Option Ordering :=
   match a, b with
-  | Json.num na, Json.num nb =>
-    let fa := jsonNumToFloat na
-    let fb := jsonNumToFloat nb
-    if fa < fb then some .lt
-    else if fa > fb then some .gt
-    else some .eq
-  | _, _ => none
+  | Json.num na, Json.num nb => some (jsonNumCompare na nb)
+  | _, _                     => none
 
 -- 式を評価して Json 値を返す。
 -- エラー（型不一致、未定義変数）は none を返す。
@@ -103,30 +121,20 @@ partial def evalExpr (env : Env) (expr : Expr) : Option Json :=
       let va ← evalExpr env a
       let vb ← evalExpr env b
       match va, vb with
-      | Json.num na, Json.num nb =>
-        let fa := jsonNumToFloat na
-        let fb := jsonNumToFloat nb
-        -- 整数のみ対応（MVP）
-        return Json.num { mantissa := (fa + fb).toInt64.toInt, exponent := 0 }
-      | _, _ => none
+      | Json.num na, Json.num nb => return Json.num (jsonNumAdd na nb)
+      | _, _                     => none
   | .sub a b    => do
       let va ← evalExpr env a
       let vb ← evalExpr env b
       match va, vb with
-      | Json.num na, Json.num nb =>
-        let fa := jsonNumToFloat na
-        let fb := jsonNumToFloat nb
-        return Json.num { mantissa := (fa - fb).toInt64.toInt, exponent := 0 }
-      | _, _ => none
+      | Json.num na, Json.num nb => return Json.num (jsonNumSub na nb)
+      | _, _                     => none
   | .mul a b    => do
       let va ← evalExpr env a
       let vb ← evalExpr env b
       match va, vb with
-      | Json.num na, Json.num nb =>
-        let fa := jsonNumToFloat na
-        let fb := jsonNumToFloat nb
-        return Json.num { mantissa := (fa * fb).toInt64.toInt, exponent := 0 }
-      | _, _ => none
+      | Json.num na, Json.num nb => return Json.num (jsonNumMul na nb)
+      | _, _                     => none
   | .in_ a arr  => do
       let va   ← evalExpr env a
       let varr ← evalExpr env arr
