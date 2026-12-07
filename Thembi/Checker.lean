@@ -17,9 +17,9 @@ def validateVariables (spec : Spec) (state : State) (step : Nat) : Option String
   ) none
 
 -- trace[0] が Init を満たすかを検査する。
-def checkInit (spec : Spec) (state : State) : Bool :=
-  let env : Env := { current := state }
-  evalBool env spec.init
+-- none は init 式が評価不能（型不一致など）を意味する。
+def checkInit (spec : Spec) (state : State) : Option Bool :=
+  evalBool { current := state } spec.init
 
 -- Next に登場するプライム変数の基底名（"x'" → "x"）を収集する。
 -- partial にしてターミネーション証明を回避する（MVP では十分）。
@@ -96,7 +96,8 @@ def checkStep (spec : Spec) (state : State) (nextState : State)
     | some a => spec.actorBranches.filter fun b => b.actor.isNone || b.actor == some a
   let env : Env := { current := state, next := some nextState }
   let attempts := branches.map fun b =>
-    let predOk  := evalBool env b.expr
+    -- evalBool が none（評価エラー）の場合は述語不成立として扱う
+    let predOk  := evalBool env b.expr == some true
     let failed  := if predOk then failedFrameVars spec state nextState b.expr actor else #[]
     let frameOk := predOk && failed.isEmpty
     { name := b.name, predicateHeld := predOk, frameOk, failedVars := failed }
@@ -111,22 +112,26 @@ def checkStep (spec : Spec) (state : State) (nextState : State)
     if isStutter then (some "_stutter", #[])
     else (none, attempts)
 
--- 各 Invariant を検査する。違反があれば最初のものを返す。
-def checkInvariants (spec : Spec) (state : State) (step : Nat) : Option Violation :=
+-- 各 Invariant を検査する。
+-- ok = none, 違反 = some (.ok violation), 評価エラー = some (.error msg)
+def checkInvariants (spec : Spec) (state : State) (step : Nat)
+    : Option (Except String Violation) :=
   spec.invariants.foldl (fun acc inv =>
     match acc with
     | some _ => acc
     | none =>
       let env : Env := { current := state }
-      if evalBool env inv.expr then
-        none
-      else
-        some {
+      match evalBool env inv.expr with
+      | some true  => none
+      | some false =>
+        some (.ok {
           kind      := .invariant_ inv.name inv.description
           step      := step
           state     := state
           nextState := none
-        }
+        })
+      | none =>
+        some (.error s!"step {step}: invariant \"{inv.name}\" expression could not be evaluated")
   ) none
 
 -- Trace 全体を検査する。
@@ -143,9 +148,10 @@ def validate (spec : Spec) (trace : Trace) : Result :=
     | some msg => .inputError msg
     | none =>
       let s0 := trace[0]!
-      if !checkInit spec s0 then
-        .violation { kind := .init, step := 0, state := s0, nextState := none }
-      else
+      match checkInit spec s0 with
+      | none       => .inputError "step 0: init expression could not be evaluated"
+      | some false => .violation { kind := .init, step := 0, state := s0, nextState := none }
+      | some true  =>
         -- coverage カウンタ: ブランチ名 → 実行回数
         let initCov : Array (String × Nat) :=
           spec.actorBranches.map fun b => (b.name, 0)
@@ -153,8 +159,10 @@ def validate (spec : Spec) (trace : Trace) : Result :=
           let mut coverage := initCov
           for h : i in [:trace.size] do
             let state := trace[i]
-            if let some v := checkInvariants spec state i then
-              return .violation v
+            match checkInvariants spec state i with
+            | some (.error msg) => return .inputError msg
+            | some (.ok v)      => return .violation v
+            | none              => pure ()
             if h2 : i + 1 < trace.size then
               let nextState := trace[i + 1]'h2
               match checkStep spec state nextState with

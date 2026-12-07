@@ -15,7 +15,7 @@ open Thembi.Eval (Env evalBool)
 -- 状態が全不変条件を満たす
 def AllInvariantsHold (spec : Spec) (state : State) : Prop :=
   ∀ inv ∈ spec.invariants.toList,
-    evalBool { current := state } inv.expr = true
+    evalBool { current := state } inv.expr = some true
 
 -- 2状態間のスタッタリング: 全宣言変数が不変
 def IsStutter (spec : Spec) (s t : State) : Prop :=
@@ -46,7 +46,7 @@ def ValidStep (spec : Spec) (s t : State) : Prop :=
   IsStutter spec s t ∨
   ∃ b ∈ spec.actorBranches.toList,
     BranchApplicable b (Checker.getActor t) ∧
-    evalBool { current := s, next := some t } b.expr = true ∧
+    evalBool { current := s, next := some t } b.expr = some true ∧
     BranchFrameOk spec s t b (Checker.getActor t)
 
 -- トレース全体の有効性 (有限トレース版 TLA+ Safety 仕様):
@@ -56,7 +56,7 @@ def ValidStep (spec : Spec) (s t : State) : Prop :=
 --   4. 全状態で全不変条件が成立する
 structure ValidBehavior (spec : Spec) (trace : Trace) : Prop where
   nonempty    : 0 < trace.size
-  init_holds  : evalBool { current := trace[0]! } spec.init = true
+  init_holds  : evalBool { current := trace[0]! } spec.init = some true
   steps_valid : ∀ i, i + 1 < trace.size →
     ValidStep spec (trace[i]!) (trace[i + 1]!)
   invs_hold   : ∀ i, i < trace.size →
