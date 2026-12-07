@@ -57,9 +57,17 @@ structure Spec where
   invariants    : Array Invariant
   deriving Inhabited
 
+-- checkStep の各ブランチの試行結果
+structure BranchAttempt where
+  name         : String
+  predicateHeld : Bool          -- 述語が true だったか
+  frameOk      : Bool           -- フレーム条件が OK だったか
+  failedVars   : Array String   -- フレーム条件で失敗した変数名
+  deriving Inhabited
+
 inductive ViolationKind where
   | init
-  | next
+  | next (attempts : Array BranchAttempt)  -- 試みたブランチの診断情報
   | invariant_ (name : String) (description : String)
   deriving Inhabited
 
@@ -71,7 +79,7 @@ structure Violation where
   deriving Inhabited
 
 inductive Result where
-  | ok           (steps : Nat)
+  | ok           (steps : Nat) (coverage : Array (String × Nat))
   | violation    (v : Violation)
   | inconclusive (reason : String)
   | inputError   (message : String)

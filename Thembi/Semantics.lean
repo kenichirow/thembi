@@ -71,14 +71,16 @@ structure ValidBehavior (spec : Spec) (trace : Trace) : Prop where
 -- (empty trace は .inconclusive を返すので .ok との区別が保証される)
 -- 証明方針: validate が if trace.isEmpty then .inconclusive ... を先に処理するため、
 --   .ok が返るなら trace.isEmpty = false、つまり trace.size ≠ 0 が成立する。
-theorem validate_ok_nonempty (spec : Spec) (trace : Trace)
-    (h : Checker.validate spec trace = .ok trace.size) :
+theorem validate_ok_nonempty (spec : Spec) (trace : Trace) (cov : Array (String × Nat))
+    (h : Checker.validate spec trace = .ok trace.size cov) :
     0 < trace.size := by
   sorry
 
--- 補題: checkStep = true ⟹ ValidStep
-theorem checkStep_sound (spec : Spec) (s t : State)
-    (h : Checker.checkStep spec s t = true) :
+-- 補題: checkStep が Some name を返す ⟹ ValidStep
+-- checkStep は (Option String × Array BranchAttempt) を返す。
+-- Some name は合法ステップが存在することを意味する。
+theorem checkStep_sound (spec : Spec) (s t : State) (name : String) (diag : Array BranchAttempt)
+    (h : Checker.checkStep spec s t = (some name, diag)) :
     ValidStep spec s t := by
   sorry
 
@@ -90,11 +92,11 @@ theorem checkInvariants_sound (spec : Spec) (state : State) (step : Nat)
 
 -- メインの健全性定理: validate が ok を返す ⟹ ValidBehavior
 -- これが Thembi の「Verified Checker」設計原則の中核。
-theorem checker_sound (spec : Spec) (trace : Trace)
-    (h : Checker.validate spec trace = .ok trace.size) :
+theorem checker_sound (spec : Spec) (trace : Trace) (cov : Array (String × Nat))
+    (h : Checker.validate spec trace = .ok trace.size cov) :
     ValidBehavior spec trace := by
   constructor
-  · exact validate_ok_nonempty spec trace h
+  · exact validate_ok_nonempty spec trace cov h
   all_goals sorry
 
 end Thembi.Semantics

@@ -18,7 +18,7 @@ def main (args : List String) : IO Unit := do
       let result := Checker.validate spec trace
       IO.println (Output.resultToString result)
       match result with
-      | .ok _           => pure ()
+      | .ok _ _         => pure ()
       | .violation _    => IO.Process.exit 1
       | .inconclusive _ => IO.Process.exit 2
       | .inputError _   => IO.Process.exit 3
