@@ -129,27 +129,28 @@ def checkStep (spec : Spec) (state : State) (nextState : State)
     if isStutter then (some "_stutter", #[])
     else (none, attempts)
 
+-- 1つの Invariant を評価するステップ関数（Semantics の証明でも参照される）
+def invFn (st : State) (stp : Nat)
+    (acc : Option (Except String Violation)) (inv : Invariant) :
+    Option (Except String Violation) :=
+  match acc with
+  | some _ => acc
+  | none =>
+    match evalBool { current := st } inv.expr with
+    | some true  => none
+    | some false =>
+      some (.ok { kind      := .invariant_ inv.name inv.description
+                  step      := stp
+                  state     := st
+                  nextState := none })
+    | none =>
+      some (.error s!"step {stp}: invariant \"{inv.name}\" expression could not be evaluated")
+
 -- 各 Invariant を検査する。
 -- ok = none, 違反 = some (.ok violation), 評価エラー = some (.error msg)
 def checkInvariants (spec : Spec) (state : State) (step : Nat)
     : Option (Except String Violation) :=
-  spec.invariants.foldl (fun acc inv =>
-    match acc with
-    | some _ => acc
-    | none =>
-      let env : Env := { current := state }
-      match evalBool env inv.expr with
-      | some true  => none
-      | some false =>
-        some (.ok {
-          kind      := .invariant_ inv.name inv.description
-          step      := step
-          state     := state
-          nextState := none
-        })
-      | none =>
-        some (.error s!"step {step}: invariant \"{inv.name}\" expression could not be evaluated")
-  ) none
+  spec.invariants.foldl (invFn state step) none
 
 -- Trace 全体を検査する。
 def validate (spec : Spec) (trace : Trace) : Result :=
